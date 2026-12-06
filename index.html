@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="قطب‌نما">
+<title>قطب‌نمای حبابی</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(circle at 50% 30%,#14233d,#070c16 70%);color:#e8f1ff;font-family:system-ui,Tahoma,sans-serif;overflow:hidden;touch-action:none}
+main{height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
+#hd{text-align:center;line-height:1.1}
+#deg{font-size:46px;font-weight:700;letter-spacing:1px}
+#dir{font-size:18px;color:#8fc8ff;margin-top:4px}
+canvas{display:block;max-width:100%}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:min(520px,100%)}
+.grid div{background:#ffffff0f;border:1px solid #ffffff1a;border-radius:12px;padding:8px 4px;text-align:center}
+.grid small{display:block;font-size:11px;color:#9fb4d0;margin-bottom:3px}
+.grid b{font-size:15px}
+button{font:inherit;background:#2a79d6;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-size:16px}
+#inst{background:#ffffff1c}
+#msg{font-size:12px;color:#9fb4d0;margin:0;text-align:center;max-width:440px;min-height:1em}
+</style>
+</head>
+<body>
+<main>
+ <div id="hd"><div id="deg">—</div><div id="dir">آماده</div></div>
+ <canvas id="c"></canvas>
+ <div class="grid">
+  <div><small>انحراف از افق</small><b id="tilt">—</b></div>
+  <div><small>سمت بلند</small><b id="hi">—</b></div>
+  <div><small>پیچ</small><b id="pit">—</b></div>
+  <div><small>رول</small><b id="rol">—</b></div>
+ </div>
+ <button id="go" hidden>فعال‌سازی سنسورها</button>
+ <button id="inst" hidden>نصب برنامه</button>
+ <p id="msg"></p>
+</main>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),$=id=>document.getElementById(id);
+const D=Math.PI/180;
+let S=300,dpr=1,got=false,absSeen=false;
+const o={a:20,b:35,g:-10},t={a:20,b:35,g:-10};
+function resize(){S=Math.floor(Math.min(innerWidth-24,innerHeight*0.55,520));dpr=devicePixelRatio||1;cv.style.width=cv.style.height=S+'px';cv.width=cv.height=S*dpr}
+addEventListener('resize',resize);resize();
+
+const fa=(n,d=1)=>n.toLocaleString('fa-IR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const names=['شمال','شمال‌شرق','شرق','جنوب‌شرق','جنوب','جنوب‌غرب','غرب','شمال‌غرب'];
+const nm=b=>names[Math.round(b/45)%8];
+const lerpA=(x,y,k)=>x+((((y-x)+540)%360)-180)*k;
+
+function rot(a,b,g){a*=D;b*=D;g*=D;
+ const cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
+ return [[cA*cG-sA*sB*sG,-cB*sA,cG*sA*sB+cA*sG],[cG*sA+cA*sB*sG,cA*cB,sA*sG-cA*cG*sB],[-cB*sG,sB,cB*cG]];}
+const toDev=(R,e,n,u)=>[R[0][0]*e+R[1][0]*n+R[2][0]*u,R[0][1]*e+R[1][1]*n+R[2][1]*u,R[0][2]*e+R[1][2]*n+R[2][2]*u];
+
+function draw(R){
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,S,S);
+ const cx=S/2,cy=S/2,Rg=S/2-4,r=Rg*0.84;
+ const V=(lat,lon)=>{const la=lat*D,lo=lon*D,c=Math.cos(la);const d=toDev(R,c*Math.sin(lo),c*Math.cos(lo),Math.sin(la));return{x:cx+r*d[0],y:cy-r*d[1],z:d[2]}};
+ // glass interior + sphere
+ ctx.fillStyle='#050a14';ctx.beginPath();ctx.arc(cx,cy,Rg,0,7);ctx.fill();
+ let g=ctx.createRadialGradient(cx-r*.35,cy-r*.4,r*.1,cx,cy,r);
+ g.addColorStop(0,'#2a5280');g.addColorStop(1,'#08121f');
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();
+ // line sets
+ const gF=new Path2D(),gB=new Path2D(),eF=new Path2D(),eB=new Path2D();
+ const seg=(a,b,F,B)=>{const p=(a.z>=0&&b.z>=0)?F:B;p.moveTo(a.x,a.y);p.lineTo(b.x,b.y)};
+ for(const lat of[-60,-30,30,60]){let p=V(lat,0);for(let l=5;l<=360;l+=5){const c=V(lat,l);seg(p,c,gF,gB);p=c}}
+ for(let lo=0;lo<360;lo+=30){let p=V(-90,lo);for(let la=-85;la<=90;la+=5){const c=V(la,lo);seg(p,c,gF,gB);p=c}}
+ {let p=V(0,0);for(let l=5;l<=360;l+=5){const c=V(0,l);seg(p,c,eF,eB);p=c}}
+ for(let lo=0;lo<360;lo+=10){const L=lo%90==0?6:lo%30==0?4:2.2;seg(V(-L,lo),V(L,lo),eF,eB)}
+ ctx.lineWidth=1;ctx.strokeStyle='rgba(150,200,255,.10)';ctx.stroke(gB);
+ ctx.strokeStyle='rgba(150,200,255,.30)';ctx.stroke(gF);
+ ctx.lineWidth=2;ctx.strokeStyle='rgba(94,200,255,.22)';ctx.stroke(eB);
+ ctx.strokeStyle='rgba(94,200,255,.95)';ctx.stroke(eF);
+ // labels
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+ ctx.font='10px system-ui,Tahoma';
+ for(let lo=30;lo<360;lo+=30){if(lo%90==0)continue;const p=V(11,lo);if(p.z<.05)continue;
+  ctx.globalAlpha=Math.min(1,p.z*1.6);ctx.fillStyle='#bfe0ff';ctx.fillText(fa(lo,0),p.x,p.y)}
+ [['شمال',0,'#ff5a4e'],['شرق',90,'#fff'],['جنوب',180,'#fff'],['غرب',270,'#fff']].forEach(([n,lo,col])=>{
+  const p=V(52,lo),f=p.z>0;ctx.globalAlpha=f?.4+.6*Math.min(1,p.z*1.5):.12;
+  ctx.font='bold '+(f?14+6*p.z:13)+'px system-ui,Tahoma';
+  ctx.lineWidth=3;ctx.strokeStyle='rgba(5,10,20,.85)';if(f)ctx.strokeText(n,p.x,p.y);
+  ctx.fillStyle=col;ctx.fillText(n,p.x,p.y)});
+ {const z=V(90,0);ctx.globalAlpha=z.z>0?1:.2;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(z.x,z.y,3,0,7);ctx.fill()}
+ ctx.globalAlpha=1;
+ // level
+ const d=toDev(R,0,0,1),tilt=Math.acos(Math.max(-1,Math.min(1,d[2])))/D,h=Math.hypot(d[0],d[1]);
+ ctx.lineWidth=1;ctx.strokeStyle='rgba(255,255,255,.2)';
+ for(const a of[5,10,20,30]){ctx.beginPath();ctx.arc(cx,cy,a/30*.8*r,0,7);ctx.stroke()}
+ ctx.beginPath();ctx.moveTo(cx-.8*r,cy);ctx.lineTo(cx+.8*r,cy);ctx.moveTo(cx,cy-.8*r);ctx.lineTo(cx,cy+.8*r);ctx.stroke();
+ const k=Math.min(tilt,30)/30*.8*r,bx=cx+(h?d[0]/h*k:0),by=cy-(h?d[1]/h*k:0),br=r*.09,ok=tilt<1;
+ ctx.strokeStyle=ok?'#5dffa0':'rgba(255,255,255,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,br+3,0,7);ctx.stroke();
+ g=ctx.createRadialGradient(bx-br*.3,by-br*.3,br*.1,bx,by,br);
+ g.addColorStop(0,'#fff');g.addColorStop(.35,ok?'#5dffa0':'#ffd25a');g.addColorStop(1,ok?'#17a35c':'#d98a00');
+ ctx.shadowColor=ok?'#5dffa0':'#ffb02e';ctx.shadowBlur=12;ctx.fillStyle=g;ctx.beginPath();ctx.arc(bx,by,br,0,7);ctx.fill();ctx.shadowBlur=0;
+ // glass
+ g=ctx.createRadialGradient(cx,cy,r*.9,cx,cy,Rg);g.addColorStop(0,'rgba(180,220,255,0)');g.addColorStop(1,'rgba(180,220,255,.22)');
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,Rg,0,7);ctx.fill();
+ ctx.strokeStyle='rgba(200,230,255,.55)';ctx.lineWidth=2;ctx.stroke();
+ ctx.save();ctx.translate(cx-Rg*.36,cy-Rg*.56);ctx.rotate(-.55);
+ g=ctx.createLinearGradient(0,-Rg*.14,0,Rg*.14);g.addColorStop(0,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');
+ ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(0,0,Rg*.3,Rg*.13,0,0,7);ctx.fill();ctx.restore();
+ ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(cx,cy,Rg-6,.25,.85);ctx.stroke();
+ ctx.fillStyle='#ffb02e';ctx.beginPath();ctx.moveTo(cx-8,cy-Rg+2);ctx.lineTo(cx+8,cy-Rg+2);ctx.lineTo(cx,cy-Rg+16);ctx.fill();
+ return{tilt,d};
+}
+
+let fr=0;
+function loop(){
+ o.a=lerpA(o.a,t.a,.25);o.b=lerpA(o.b,t.b,.25);o.g=lerpA(o.g,t.g,.25);
+ const R=rot(o.a,o.b,o.g),{tilt,d}=draw(R);
+ if(++fr%4==0){
+  const c2=[R[0][1],R[1][1],R[2][1]],c3=[R[0][2],R[1][2],R[2][2]];
+  let hd=Math.abs(c3[2])>.6?Math.atan2(c2[0],c2[1]):Math.atan2(-c3[0],-c3[1]);
+  hd=(hd/D+360)%360;
+  $('deg').textContent=fa(hd,0)+'°';$('dir').textContent=nm(hd);
+  $('tilt').textContent=fa(tilt)+'°';
+  if(tilt>.5){const hb=(Math.atan2(c3[0],c3[1])/D+540)%360;$('hi').textContent=nm(hb)+' '+fa(hb,0)+'°'}else $('hi').textContent='—';
+  $('pit').textContent=fa(Math.asin(Math.max(-1,Math.min(1,d[1])))/D)+'°';
+  $('rol').textContent=fa(Math.asin(Math.max(-1,Math.min(1,d[0])))/D)+'°';
+ }
+ requestAnimationFrame(loop);
+}
+loop();
+
+function onOri(e){
+ if(e.beta==null)return;
+ let a=e.alpha;
+ if(e.webkitCompassHeading!=null)a=360-e.webkitCompassHeading;
+ else if(!e.absolute&&absSeen)return;
+ if(a==null)return;
+ got=true;t.a=a;t.b=e.beta;t.g=e.gamma;
+}
+async function start(){
+ try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){
+  if(await DeviceOrientationEvent.requestPermission()!=='granted'){$('msg').textContent='اجازهٔ دسترسی به سنسور داده نشد.';return}}}catch(e){}
+ addEventListener('deviceorientationabsolute',e=>{absSeen=true;onOri(e)},true);
+ addEventListener('deviceorientation',onOri,true);
+ $('go').hidden=true;
+ try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(e){}
+ setTimeout(()=>{if(!got)$('msg').textContent='سنسوری یافت نشد؛ برای آزمایش، روی کره بکشید.'},2000);
+}
+if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){$('go').hidden=false;$('go').onclick=start}else start();
+
+// drag demo when no sensor
+let px,py;
+cv.addEventListener('pointerdown',e=>{px=e.clientX;py=e.clientY;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(got||px==null)return;
+ t.a-=(e.clientX-px)*.6;t.b=Math.max(-90,Math.min(90,t.b+(e.clientY-py)*.5));px=e.clientX;py=e.clientY});
+cv.addEventListener('pointerup',()=>px=null);
+
+// install
+let ip;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ip=e;$('inst').hidden=false});
+$('inst').onclick=()=>{ip&&ip.prompt();$('inst').hidden=true};
+if(/iphone|ipad/i.test(navigator.userAgent)&&!navigator.standalone)$('msg').textContent='نصب در آیفون: دکمهٔ Share ← Add to Home Screen';
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
