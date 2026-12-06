@@ -22,7 +22,7 @@ canvas{display:block;max-width:100%}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:min(520px,100%)}
 .grid div{background:#ffffff0f;border:1px solid #ffffff1a;border-radius:12px;padding:8px 4px;text-align:center}
 .grid small{display:block;font-size:11px;color:#9fb4d0;margin-bottom:3px}
-.grid b{font-size:15px}
+.grid b{font-size:13px;line-height:1.4;display:block}
 button{font:inherit;background:#2a79d6;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-size:16px}
 #inst{background:#ffffff1c}
 #msg{font-size:12px;color:#9fb4d0;margin:0;text-align:center;max-width:440px;min-height:1em}
@@ -33,10 +33,10 @@ button{font:inherit;background:#2a79d6;color:#fff;border:0;border-radius:12px;pa
  <div id="hd"><div id="deg">—</div><div id="dir">آماده</div></div>
  <canvas id="c"></canvas>
  <div class="grid">
-  <div><small>انحراف از افق</small><b id="tilt">—</b></div>
-  <div><small>سمت بلند</small><b id="hi">—</b></div>
-  <div><small>پیچ</small><b id="pit">—</b></div>
-  <div><small>رول</small><b id="rol">—</b></div>
+  <div><small>کج‌شدگی گوشی</small><b id="tilt">—</b></div>
+  <div><small>سمت بالاتر</small><b id="hi">—</b></div>
+  <div><small>جلو و عقب</small><b id="pit">—</b></div>
+  <div><small>چپ و راست</small><b id="rol">—</b></div>
  </div>
  <button id="go" hidden>فعال‌سازی سنسورها</button>
  <button id="inst" hidden>نصب برنامه</button>
@@ -125,8 +125,8 @@ function loop(){
   $('deg').textContent=fa(hd,0)+'°';$('dir').textContent=nm(hd);
   $('tilt').textContent=fa(tilt)+'°';
   if(tilt>.5){const hb=(Math.atan2(c3[0],c3[1])/D+540)%360;$('hi').textContent=nm(hb)+' '+fa(hb,0)+'°'}else $('hi').textContent='—';
-  $('pit').textContent=fa(Math.asin(Math.max(-1,Math.min(1,d[1])))/D)+'°';
-  $('rol').textContent=fa(Math.asin(Math.max(-1,Math.min(1,d[0])))/D)+'°';
+  {const p=Math.asin(Math.max(-1,Math.min(1,d[1])))/D;$('pit').textContent=Math.abs(p)<.1?'تراز':(p>0?'سر گوشی بالا ':'سر گوشی پایین ')+fa(Math.abs(p))+'°'}
+  {const q=Math.asin(Math.max(-1,Math.min(1,d[0])))/D;$('rol').textContent=Math.abs(q)<.1?'تراز':(q>0?'راست بالا ':'چپ بالا ')+fa(Math.abs(q))+'°'}
  }
  requestAnimationFrame(loop);
 }
